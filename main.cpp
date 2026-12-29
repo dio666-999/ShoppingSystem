@@ -1,5 +1,28 @@
 #include "ShoppingSystem.h"
 
+// 安全读取整数：非法输入时恢复流并丢弃该行，EOF 时返回 false（避免无限循环）
+bool readInt(int& value) {
+    if (!(std::cin >> value)) {
+        if (std::cin.eof()) {
+            return false;
+        }
+        std::cin.clear();
+        clearInputBuffer();
+        return false;
+    }
+    clearInputBuffer();
+    return true;
+}
+
+// 安全读取单个 token（账户名/密码），并清空行尾残留
+bool readToken(std::string& value) {
+    if (!(std::cin >> value)) {
+        return false;
+    }
+    clearInputBuffer();
+    return true;
+}
+
 // 顾客密码修改流程：接收用户输入，调用Customer类方法
 void changeCustomerPassword(Customer* currCust) {
     if (currCust == nullptr) {
@@ -10,8 +33,9 @@ void changeCustomerPassword(Customer* currCust) {
     std::string oldPwd, newPwd, confirmPwd;
     std::cout << "\n=== 修改密码 ===" << std::endl;
     std::cout << "请输入原密码：";
-    std::cin >> oldPwd;
-    clearInputBuffer();
+    if (!readToken(oldPwd)) {
+        return;
+    }
 
     // 验证原密码
     if (!currCust->checkPassword(oldPwd)) {
@@ -21,10 +45,13 @@ void changeCustomerPassword(Customer* currCust) {
 
     // 输入新密码并确认（避免输入错误）
     std::cout << "请输入新密码：";
-    std::cin >> newPwd;
+    if (!readToken(newPwd)) {
+        return;
+    }
     std::cout << "请再次确认新密码：";
-    std::cin >> confirmPwd;
-    clearInputBuffer();
+    if (!readToken(confirmPwd)) {
+        return;
+    }
 
     if (newPwd != confirmPwd) {
         std::cout << "两次密码输入不一致，修改失败！" << std::endl;
@@ -41,23 +68,31 @@ void changeCustomerPassword(Customer* currCust) {
 void customerRegisterFlow(ShoppingSystem* system) {
     std::string acc, pwd, name, phone, addr;
     std::cout << "\n=== 顾客注册 ===" << std::endl;
-    
+
     std::cout << "请输入账户名：";
-    std::cin >> acc;
-    clearInputBuffer();
+    if (!readToken(acc)) {
+        return;
+    }
 
     std::cout << "请输入密码：";
-    std::cin >> pwd;
-    clearInputBuffer();
+    if (!readToken(pwd)) {
+        return;
+    }
 
     std::cout << "请输入姓名：";
-    std::getline(std::cin, name);
+    if (!std::getline(std::cin, name)) {
+        return;
+    }
 
     std::cout << "请输入手机号：";
-    std::getline(std::cin, phone);
+    if (!std::getline(std::cin, phone)) {
+        return;
+    }
 
     std::cout << "请输入收货地址：";
-    std::getline(std::cin, addr);
+    if (!std::getline(std::cin, addr)) {
+        return;
+    }
 
     // 调用系统注册方法
     system->customerRegister(acc, pwd, name, phone, addr);
@@ -85,15 +120,21 @@ void showCustomerSubMenu() {
 }
 
 int main() {
-    // 获取系统唯一实例
+    // 获取系统唯一实例（Meyers 单例，无需手动 delete）
     ShoppingSystem* system = ShoppingSystem::getInstance();
     Customer* currentCustomer = nullptr; // 记录当前登录的顾客（初始为未登录）
     int choice = 0;
 
-    do {
+    while (true) {
         showMainMenu();
-        std::cin >> choice;
-        clearInputBuffer(); // 清空输入缓冲区，避免后续getline异常
+        if (!readInt(choice)) {
+            if (std::cin.eof()) {
+                std::cout << "\n输入结束，退出系统。感谢使用！" << std::endl;
+                break;
+            }
+            std::cout << "无效选择，请输入1-4之间的数字！" << std::endl;
+            continue;
+        }
 
         switch (choice) {
             case 1: { // 管理员登录
@@ -101,10 +142,15 @@ int main() {
                 std::cout << "\n=== 管理员登录 ===" << std::endl;
                 std::cout << "预设管理员账户：" << system->getPresetAdminAccount() << std::endl;
                 std::cout << "请输入管理员账户：";
-                std::cin >> acc;
+                if (!readToken(acc)) {
+                    std::cout << "\n输入结束，退出系统。感谢使用！" << std::endl;
+                    return 0;
+                }
                 std::cout << "请输入管理员密码：";
-                std::cin >> pwd;
-                clearInputBuffer();
+                if (!readToken(pwd)) {
+                    std::cout << "\n输入结束，退出系统。感谢使用！" << std::endl;
+                    return 0;
+                }
                 system->adminLogin(acc, pwd);
                 // 注：后续上机可扩展管理员后台功能（如商品管理）
                 break;
@@ -118,30 +164,44 @@ int main() {
                 std::string acc, pwd;
                 std::cout << "\n=== 顾客登录 ===" << std::endl;
                 std::cout << "请输入账户名：";
-                std::cin >> acc;
+                if (!readToken(acc)) {
+                    std::cout << "\n输入结束，退出系统。感谢使用！" << std::endl;
+                    return 0;
+                }
                 std::cout << "请输入密码：";
-                std::cin >> pwd;
-                clearInputBuffer();
+                if (!readToken(pwd)) {
+                    std::cout << "\n输入结束，退出系统。感谢使用！" << std::endl;
+                    return 0;
+                }
                 currentCustomer = system->customerLogin(acc, pwd);
 
                 // 登录成功后进入顾客子菜单
                 if (currentCustomer != nullptr) {
                     int subChoice = 0;
-                    do {
+                    while (true) {
                         showCustomerSubMenu();
-                        std::cin >> subChoice;
-                        clearInputBuffer();
+                        if (!readInt(subChoice)) {
+                            if (std::cin.eof()) {
+                                currentCustomer = nullptr;
+                                break;
+                            }
+                            std::cout << "无效选择，请重新输入！" << std::endl;
+                            continue;
+                        }
 
                         switch (subChoice) {
                             case 1: changeCustomerPassword(currentCustomer); break;
                             case 2: currentCustomer->showInfo(); break;
-                            case 3: 
+                            case 3:
                                 std::cout << "退出登录成功！" << std::endl;
                                 currentCustomer = nullptr; // 重置当前登录顾客
                                 break;
                             default: std::cout << "无效选择，请重新输入！" << std::endl;
                         }
-                    } while (subChoice != 3);
+                        if (subChoice == 3) {
+                            break;
+                        }
+                    }
                 }
                 break;
             }
@@ -152,14 +212,12 @@ int main() {
 
             case 4: // 退出系统
                 std::cout << "退出系统成功，感谢使用！" << std::endl;
-                break;
+                return 0;
 
             default:
                 std::cout << "无效选择，请输入1-4之间的数字！" << std::endl;
         }
-    } while (choice != 4);
+    }
 
-    // 释放系统实例（避免内存泄漏）
-    delete system;
     return 0;
 }
