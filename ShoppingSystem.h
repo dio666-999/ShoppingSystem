@@ -1,29 +1,32 @@
-#include <iostream>
-#include <string>
-#include <vector>
-#include <limits> // 用于清空输入缓冲区
+#pragma once
 
+#include <deque>
+#include <iostream>
+#include <limits>
+#include <string>
+#include <utility>
 
 // 顾客类：管理顾客的注册信息、账户信息及密码修改
 class Customer {
 private:
     std::string account;    // 顾客账户（私有，仅内部访问）
-    std::string password;    // 顾客密码（私有，仅内部访问）
-    std::string name;        // 顾客姓名（注册时需提供）
-    std::string phone;       // 顾客手机号（注册时需提供，用于身份辅助）
-    std::string address;     // 顾客收货地址（注册时需提供）
+    std::string password;   // 顾客密码（私有，仅内部访问）
+    std::string name;       // 顾客姓名（注册时需提供）
+    std::string phone;      // 顾客手机号（注册时需提供，用于身份辅助）
+    std::string address;    // 顾客收货地址（注册时需提供）
 
 public:
     // 构造函数：注册时初始化顾客所有信息
-    Customer(std::string acc, std::string pwd, std::string nm, std::string ph, std::string addr) 
-        : account(acc), password(pwd), name(nm), phone(ph), address(addr) {}
+    Customer(std::string acc, std::string pwd, std::string nm, std::string ph, std::string addr)
+        : account(std::move(acc)), password(std::move(pwd)), name(std::move(nm)),
+          phone(std::move(ph)), address(std::move(addr)) {}
 
     // 获取账户名（供外部验证登录使用）
     std::string getAccount() const { return account; }
 
     // 验证密码（供登录时匹配密码使用）
-    bool checkPassword(const std::string& inputPwd) const { 
-        return password == inputPwd; 
+    bool checkPassword(const std::string& inputPwd) const {
+        return password == inputPwd;
     }
 
     // 修改密码（需先验证原密码，确保安全性）
@@ -53,8 +56,8 @@ private:
 
 public:
     // 构造函数：预设管理员账户密码（固定，符合需求）
-    Admin(std::string acc = "admin", std::string pwd = "admin123") 
-        : adminAccount(acc), adminPassword(pwd) {}
+    Admin(std::string acc = "admin", std::string pwd = "admin123")
+        : adminAccount(std::move(acc)), adminPassword(std::move(pwd)) {}
 
     // 管理员登录验证：匹配账户密码，返回是否成功
     bool login(const std::string& inputAcc, const std::string& inputPwd) const {
@@ -65,33 +68,29 @@ public:
     std::string getAdminAccount() const { return adminAccount; }
 };
 
-// 系统工具类：管理顾客列表、提供注册/登录等公共功能（单例思想，确保系统唯一）
+// 系统工具类：管理顾客列表、提供注册/登录等公共功能（单例，确保系统唯一）
 class ShoppingSystem {
 private:
-    std::vector<Customer> customerList; // 存储所有已注册顾客
-    Admin systemAdmin;                  // 系统唯一管理员
+    // 使用 deque：在尾部注册新顾客时不会使已有 Customer 的指针/引用失效
+    std::deque<Customer> customerList;
+    Admin systemAdmin; // 系统唯一管理员
 
     // 私有构造函数：防止外部创建多个系统实例
-    ShoppingSystem() : systemAdmin(Admin()) {}
-
-    // 静态成员：确保系统全局唯一
-    static ShoppingSystem* instance;
+    ShoppingSystem() = default;
 
 public:
     // 禁止拷贝构造和赋值（避免多实例）
     ShoppingSystem(const ShoppingSystem&) = delete;
     ShoppingSystem& operator=(const ShoppingSystem&) = delete;
 
-    // 获取系统唯一实例（单例模式）
+    // 获取系统唯一实例（Meyers 单例：由运行时自动构造与析构，无泄漏、无悬空指针）
     static ShoppingSystem* getInstance() {
-        if (instance == nullptr) {
-            instance = new ShoppingSystem();
-        }
-        return instance;
+        static ShoppingSystem instance;
+        return &instance;
     }
 
     // 顾客注册：检查账户唯一性，创建新顾客并加入列表
-    bool customerRegister(const std::string& acc, const std::string& pwd, 
+    bool customerRegister(const std::string& acc, const std::string& pwd,
                           const std::string& nm, const std::string& ph, const std::string& addr) {
         // 先检查账户是否已存在
         for (const auto& cust : customerList) {
@@ -106,7 +105,7 @@ public:
         return true;
     }
 
-    // 顾客登录：根据账户密码查找匹配的顾客，返回指针（ nullptr 表示登录失败）
+    // 顾客登录：根据账户密码查找匹配的顾客，返回指针（nullptr 表示登录失败）
     Customer* customerLogin(const std::string& acc, const std::string& pwd) {
         for (auto& cust : customerList) {
             if (cust.getAccount() == acc && cust.checkPassword(pwd)) {
@@ -134,10 +133,14 @@ public:
     }
 };
 
-// 初始化静态成员（系统唯一实例）
-ShoppingSystem* ShoppingSystem::instance = nullptr;
-
-// 工具函数：清空输入缓冲区（解决cin后getline读取空行问题）
-void clearInputBuffer() {
+// 工具函数：清空输入缓冲区（解决 cin 后 getline 读取空行问题）
+// 在流已失败或已到 EOF 时安全返回，避免卡死或无限循环
+inline void clearInputBuffer() {
+    if (std::cin.eof()) {
+        return;
+    }
+    if (!std::cin) {
+        std::cin.clear();
+    }
     std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
 }
